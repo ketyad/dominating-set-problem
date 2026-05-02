@@ -1,0 +1,1709 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dominating Set — Interactive Teaching Tool</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
+
+/* ── TOKENS ─────────────────────────────────────────────────── */
+:root {
+  --bg:        #060d12;
+  --bg-panel:  #0a1520;
+  --bg-card:   #0f1e2c;
+  --bg-hover:  #162636;
+  --border:    #1e3344;
+  --border-hi: #2e5068;
+
+  --teal:      #0e7490;
+  --teal-lt:   #22d3ee;
+  --teal-glow: rgba(14,116,144,.4);
+  --cyan:      #06b6d4;
+  --cyan-lt:   #67e8f9;
+  --gold:      #f59e0b;
+  --gold-lt:   #fcd34d;
+  --green:     #10b981;
+  --green-lt:  #6ee7b7;
+  --red:       #ef4444;
+  --red-lt:    #fca5a5;
+  --purple:    #8b5cf6;
+  --purple-lt: #c4b5fd;
+  --orange:    #f97316;
+
+  /* graph node states */
+  --node-default:   #1e3344;
+  --node-selected:  #8b5cf6;
+  --node-dominated: #0e7490;
+  --node-checking:  #f59e0b;
+  --node-undom:     #ef4444;
+  --node-cover:     #10b981;
+
+  --text:     #f0f9ff;
+  --text-sec: #94b8cc;
+  --text-dim: #4a7088;
+
+  --font:  'IBM Plex Sans', sans-serif;
+  --mono:  'IBM Plex Mono', monospace;
+  --r:     8px;
+  --r-lg:  14px;
+  --ease:  200ms cubic-bezier(.4,0,.2,1);
+}
+
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{font-size:15px;scroll-behavior:smooth}
+body{
+  background:var(--bg);
+  color:var(--text);
+  font-family:var(--font);
+  min-height:100vh;
+  background-image:
+    radial-gradient(ellipse 70% 50% at 5% 0%,rgba(14,116,144,.1) 0%,transparent 60%),
+    radial-gradient(ellipse 50% 40% at 95% 100%,rgba(6,182,212,.06) 0%,transparent 50%);
+}
+
+/* ── HEADER ─────────────────────────────────────────────────── */
+#hdr{
+  background:linear-gradient(135deg,#060d12,#0a1a28);
+  border-bottom:1px solid var(--border);
+  padding:16px 26px;
+  display:flex;align-items:center;gap:16px;
+  position:sticky;top:0;z-index:100;
+  box-shadow:0 2px 20px rgba(0,0,0,.5);
+}
+#hdr h1{font-size:1.35rem;font-weight:700;color:var(--text);letter-spacing:-.02em;text-shadow:0 0 24px rgba(6,182,212,.45)}
+#hdr .sub{font-size:.75rem;color:var(--text-sec);margin-left:auto;font-family:var(--mono)}
+
+/* ── ALGO TABS ───────────────────────────────────────────────── */
+#tabs{
+  display:flex;gap:4px;padding:10px 26px;
+  background:var(--bg-panel);border-bottom:1px solid var(--border);
+  flex-wrap:wrap;
+}
+.tab{
+  padding:7px 18px;border-radius:var(--r);
+  border:1px solid var(--border);background:transparent;
+  color:var(--text-sec);font-family:var(--font);font-size:.82rem;font-weight:600;
+  cursor:pointer;transition:all var(--ease);
+}
+.tab:hover{background:var(--bg-hover);color:var(--text);border-color:var(--border-hi)}
+.tab.active{background:linear-gradient(135deg,var(--teal),#0891b2);color:#fff;border-color:transparent;box-shadow:0 0 16px var(--teal-glow)}
+.tab .badge{display:inline-block;margin-left:6px;background:rgba(255,255,255,.15);padding:1px 6px;border-radius:3px;font-size:.68rem;font-family:var(--mono)}
+
+/* ── INTRO STRIP ─────────────────────────────────────────────── */
+#intro-strip{background:var(--bg-panel);border-bottom:1px solid var(--border)}
+.collapsible{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r-lg);overflow:hidden}
+.collapsible.flat{border-radius:0;border-left:none;border-right:none;border-top:none;background:var(--bg-panel)}
+.coll-hdr{
+  display:flex;justify-content:space-between;align-items:center;
+  padding:13px 24px;cursor:pointer;user-select:none;
+  transition:background var(--ease);
+}
+.coll-hdr:hover{background:var(--bg-hover)}
+.coll-hdr h3{font-size:.92rem;font-weight:700;color:var(--text);display:flex;align-items:center;gap:8px}
+.sec-tag{color:var(--cyan-lt);font-family:var(--mono);font-size:.72rem;background:rgba(6,182,212,.1);padding:2px 7px;border-radius:3px}
+.caret{color:var(--text-dim);transition:transform var(--ease);font-size:.72rem}
+.collapsible.open .caret{transform:rotate(180deg)}
+.coll-body{display:none;padding:0 24px 22px}
+.collapsible.open .coll-body{display:block}
+
+/* ── MAIN LAYOUT ─────────────────────────────────────────────── */
+#layout{display:grid;grid-template-columns:380px 1fr;min-height:calc(100vh - 108px)}
+
+/* ── LEFT PANEL ──────────────────────────────────────────────── */
+#left{
+  background:var(--bg-panel);border-right:1px solid var(--border);
+  padding:18px;display:flex;flex-direction:column;gap:14px;overflow-y:auto;
+}
+.pcard{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r-lg);padding:13px 15px}
+.plabel{font-size:.68rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--text-dim);margin-bottom:9px;font-family:var(--mono)}
+
+/* input */
+.irow{display:flex;gap:7px;align-items:center}
+#graph-input{
+  flex:1;background:var(--bg);border:1px solid var(--border);border-radius:var(--r);
+  color:var(--text);font-family:var(--mono);font-size:.78rem;padding:7px 9px;outline:none;
+  transition:border-color var(--ease);
+}
+#graph-input:focus{border-color:var(--teal);box-shadow:0 0 0 2px var(--teal-glow)}
+#k-wrap{display:flex;align-items:center;gap:6px;margin-top:7px}
+#k-wrap label{font-size:.75rem;color:var(--text-sec);font-family:var(--mono);white-space:nowrap}
+#k-input{width:52px;background:var(--bg);border:1px solid var(--border);border-radius:var(--r);color:var(--text);font-family:var(--mono);font-size:.8rem;padding:5px 8px;outline:none;text-align:center}
+.btn-apply{background:var(--teal);color:#fff;border:none;border-radius:var(--r);padding:7px 13px;font-family:var(--font);font-size:.78rem;font-weight:600;cursor:pointer;transition:all var(--ease)}
+.btn-apply:hover{background:var(--teal-lt);color:#000}
+
+/* presets */
+.presets{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.btn-preset{
+  background:var(--bg);border:1px solid var(--border);border-radius:var(--r);
+  color:var(--text-sec);font-family:var(--mono);font-size:.7rem;
+  padding:7px 8px;cursor:pointer;transition:all var(--ease);text-align:left;line-height:1.4;
+}
+.btn-preset .pname{color:var(--cyan-lt);font-weight:600;display:block;font-size:.72rem;margin-bottom:2px}
+.btn-preset:hover{border-color:var(--cyan);background:rgba(6,182,212,.07);color:var(--text)}
+
+/* speed */
+.srow{display:flex;align-items:center;gap:9px}
+.slabel{font-size:.73rem;color:var(--text-sec);min-width:36px;font-family:var(--mono)}
+input[type=range]{-webkit-appearance:none;flex:1;height:4px;background:var(--border);border-radius:2px;outline:none;cursor:pointer}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;height:13px;background:var(--teal-lt);border-radius:50%;box-shadow:0 0 7px var(--teal-glow);cursor:pointer}
+#spd-disp{font-family:var(--mono);font-size:.76rem;color:var(--teal-lt);min-width:28px;text-align:right}
+
+/* controls */
+.ctrl-btns{display:grid;grid-template-columns:repeat(5,1fr);gap:5px}
+.cbtn{
+  padding:8px 3px;border-radius:var(--r);border:1px solid var(--border);
+  background:var(--bg);color:var(--text-sec);
+  font-family:var(--font);font-size:.68rem;font-weight:600;
+  cursor:pointer;transition:all var(--ease);
+  display:flex;flex-direction:column;align-items:center;gap:2px;
+}
+.cbtn .ic{font-size:.95rem}
+.cbtn:hover{background:var(--bg-hover);color:var(--text);border-color:var(--border-hi)}
+.cbtn:active{transform:scale(.95)}
+.cbtn:disabled{opacity:.3;cursor:not-allowed;pointer-events:none}
+#btn-build{border-color:var(--cyan);color:var(--cyan-lt)}
+#btn-build:hover{background:rgba(6,182,212,.1)}
+#btn-play{border-color:var(--green);color:var(--green-lt)}
+#btn-play:hover{background:rgba(16,185,129,.1)}
+#btn-step{border-color:var(--gold);color:var(--gold-lt)}
+#btn-step:hover{background:rgba(245,158,11,.1)}
+
+/* status */
+.strow{display:flex;justify-content:space-between;align-items:center;margin-top:8px}
+#step-ctr{font-family:var(--mono);font-size:.75rem;color:var(--text-sec)}
+#step-ctr span{color:var(--cyan-lt);font-weight:600}
+#status{
+  font-size:.66rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;
+  padding:3px 9px;border-radius:3px;
+  background:var(--bg);border:1px solid var(--border);color:var(--text-dim);
+  font-family:var(--mono);transition:all var(--ease);
+}
+#status.ready{background:rgba(6,182,212,.1);border-color:var(--cyan);color:var(--cyan-lt)}
+#status.playing{background:rgba(16,185,129,.1);border-color:var(--green);color:var(--green)}
+#status.paused{background:rgba(245,158,11,.1);border-color:var(--gold);color:var(--gold)}
+#status.done{background:rgba(139,92,246,.1);border-color:var(--purple);color:var(--purple-lt)}
+
+/* counters */
+.ctr-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.ctr-box{background:var(--bg);border:1px solid var(--border);border-radius:var(--r);padding:8px 10px;text-align:center}
+.ctr-lbl{font-size:.63rem;color:var(--text-dim);letter-spacing:.06em;text-transform:uppercase;font-family:var(--mono)}
+.ctr-val{font-size:1.3rem;font-weight:700;font-family:var(--mono);color:var(--teal-lt);line-height:1.2}
+#ctr-result .ctr-val{color:var(--gold-lt);font-size:1rem}
+
+/* compare bars */
+#cmp-section{margin-top:8px;display:none}
+#cmp-section.vis{display:block}
+.cmp-row{display:flex;align-items:center;gap:8px;margin-bottom:5px;font-size:.72rem;font-family:var(--mono)}
+.cmp-lbl{min-width:80px;color:var(--text-sec)}
+.cmp-bar-wrap{flex:1;background:var(--bg);border-radius:3px;height:13px;overflow:hidden;border:1px solid var(--border)}
+.cmp-bar{height:100%;border-radius:3px;transition:width .3s ease}
+.cmp-val{min-width:36px;text-align:right;color:var(--text)}
+
+/* ── RIGHT PANEL ─────────────────────────────────────────────── */
+#right{padding:18px;display:flex;flex-direction:column;gap:14px;overflow-y:auto}
+
+/* graph card */
+#graph-card{
+  background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r-lg);
+  padding:18px;position:relative;min-height:340px;
+}
+#graph-card h3{font-size:.75rem;font-weight:700;color:var(--text-dim);letter-spacing:.08em;text-transform:uppercase;margin-bottom:12px}
+#graph-svg{width:100%;display:block;border-radius:var(--r);background:var(--bg);border:1px solid var(--border)}
+#legend{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}
+.leg-item{display:flex;align-items:center;gap:5px;font-size:.68rem;color:var(--text-sec);font-family:var(--mono)}
+.leg-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+
+/* step box */
+#step-box{
+  background:var(--bg-card);border:1px solid var(--border);border-left:3px solid var(--cyan);
+  border-radius:var(--r-lg);padding:13px 15px;font-size:.86rem;line-height:1.65;color:var(--text-sec);
+  min-height:52px;transition:all var(--ease);
+}
+#step-box .hl{color:var(--cyan-lt);font-family:var(--mono);font-weight:600}
+#step-box .good{color:var(--green);font-weight:600}
+#step-box .bad{color:var(--red);font-weight:600}
+#step-box .emph{color:var(--gold-lt);font-weight:600}
+
+/* lower split */
+#lower{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+
+/* pseudo */
+#pseudo-card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r-lg);overflow:hidden}
+#pseudo-card .card-title{background:var(--bg-panel);border-bottom:1px solid var(--border);padding:9px 13px;font-size:.68rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--text-dim)}
+#pseudo-list{padding:8px 0;max-height:240px;overflow-y:auto;scroll-behavior:smooth}
+.pline{display:flex;align-items:flex-start;gap:7px;padding:3px 13px 3px 8px;cursor:pointer;transition:background var(--ease);position:relative;min-height:22px}
+.pline:hover{background:var(--bg-hover)}
+.pline.active{background:rgba(6,182,212,.1);border-left:2px solid var(--cyan-lt)}
+.pline .ln{color:var(--text-dim);font-family:var(--mono);font-size:.72rem;min-width:20px;text-align:right;padding-top:2px;flex-shrink:0;user-select:none}
+.pline .code{font-family:var(--mono);font-size:.78rem;color:var(--text-sec);line-height:1.55;white-space:nowrap;display:block}
+.pline.active .code{color:var(--text)}
+.pline .kw{color:var(--purple-lt)}
+.pline .fn{color:var(--cyan-lt)}
+.pline .cm{color:var(--text-dim);font-style:italic}
+.pline .tip{display:none;position:absolute;left:100%;top:0;width:200px;background:var(--bg);border:1px solid var(--border-hi);border-radius:var(--r);padding:7px 9px;font-size:.68rem;color:var(--text);line-height:1.5;z-index:200;pointer-events:none;box-shadow:0 6px 24px rgba(0,0,0,.5)}
+.pline:hover .tip{display:block}
+
+/* history */
+#hist-card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r-lg);overflow:hidden}
+#hist-card .card-title{background:var(--bg-panel);border-bottom:1px solid var(--border);padding:9px 13px;font-size:.68rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--text-dim)}
+#hist-body{max-height:240px;overflow-y:auto}
+#hist-table{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:.68rem}
+#hist-table thead tr{background:var(--bg-panel);position:sticky;top:0}
+#hist-table th{padding:5px 8px;text-align:left;color:var(--text-dim);border-bottom:1px solid var(--border);font-size:.65rem;letter-spacing:.05em}
+#hist-table tbody tr{border-bottom:1px solid rgba(30,51,68,.5);cursor:pointer;transition:background var(--ease)}
+#hist-table tbody tr:hover{background:var(--bg-hover)}
+#hist-table tbody tr.act-row{background:rgba(14,116,144,.15)}
+#hist-table td{padding:4px 8px;color:var(--text-sec)}
+#hist-table td.hl{color:var(--cyan-lt);font-weight:600}
+#hist-table td.good{color:var(--green)}
+
+/* ── EDU AREA ────────────────────────────────────────────────── */
+#edu{display:flex;flex-direction:column;gap:12px;margin-top:4px}
+.edu-prose{font-size:.88rem;line-height:1.72;color:var(--text-sec);margin-top:12px}
+.edu-prose p{margin-bottom:9px}
+.edu-prose strong{color:var(--text)}
+.edu-prose code{font-family:var(--mono);background:var(--bg);padding:1px 5px;border-radius:3px;color:var(--cyan-lt);font-size:.82em}
+.cbox{background:var(--bg);border:1px solid var(--border);border-left:3px solid var(--teal);border-radius:var(--r);padding:11px 13px;margin:10px 0;font-size:.84rem;line-height:1.62;color:var(--text-sec)}
+.cbox.cyan{border-left-color:var(--cyan)}
+.cbox.gold{border-left-color:var(--gold)}
+.cbox.green{border-left-color:var(--green)}
+.cbox.red{border-left-color:var(--red)}
+.cbox.purple{border-left-color:var(--purple)}
+.cbox strong{color:var(--text);display:block;margin-bottom:3px;font-size:.86rem}
+
+/* NP proof section */
+.proof-block{background:var(--bg);border:1px solid var(--border);border-radius:var(--r);padding:13px 15px;margin:10px 0;font-family:var(--mono);font-size:.78rem;line-height:1.85;color:var(--text-sec)}
+.proof-block .pt{color:var(--teal-lt);font-weight:600;margin-bottom:7px;font-size:.8rem}
+.proof-block .step{color:var(--cyan-lt)}
+.proof-block .res{color:var(--gold-lt);font-weight:600}
+
+/* reduction diagram */
+#reduction-svg-wrap{background:var(--bg);border:1px solid var(--border);border-radius:var(--r);padding:14px;margin:12px 0}
+#reduction-svg-wrap h4{font-size:.76rem;color:var(--text-dim);letter-spacing:.07em;text-transform:uppercase;margin-bottom:10px;font-family:var(--mono)}
+
+/* complexity table */
+.ctbl{width:100%;border-collapse:collapse;margin-top:12px;font-family:var(--mono);font-size:.76rem}
+.ctbl th{background:var(--bg);padding:7px 10px;text-align:left;color:var(--text-dim);border-bottom:1px solid var(--border);font-size:.68rem;text-transform:uppercase;letter-spacing:.05em}
+.ctbl td{padding:7px 10px;border-bottom:1px solid rgba(30,51,68,.4);color:var(--text-sec)}
+.ctbl tr:hover td{background:var(--bg-hover)}
+.ctbl .good{color:var(--green);font-weight:600}
+.ctbl .mid{color:var(--gold-lt);font-weight:600}
+.ctbl .bad{color:var(--red);font-weight:600}
+.ctbl .alg{color:var(--cyan-lt);font-weight:600}
+
+/* growth chart */
+#growth-card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r-lg);padding:16px}
+#growth-card h3{font-size:.75rem;font-weight:700;color:var(--text-dim);letter-spacing:.08em;text-transform:uppercase;margin-bottom:10px;display:flex;align-items:center;gap:8px}
+#growth-canvas{width:100%;height:200px;border-radius:var(--r);background:var(--bg);border:1px solid var(--border);display:block}
+.chart-leg{display:flex;gap:14px;flex-wrap:wrap;margin-top:7px}
+.chart-leg-item{display:flex;align-items:center;gap:5px;font-size:.7rem;color:var(--text-sec);font-family:var(--mono)}
+.chart-leg-line{width:18px;height:2px;border-radius:1px}
+#n-ctrls{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+#n-ctrls label{font-size:.73rem;color:var(--text-sec);font-family:var(--mono)}
+#n-disp{font-family:var(--mono);font-size:.76rem;color:var(--cyan-lt)}
+
+/* scrollbar */
+::-webkit-scrollbar{width:5px;height:5px}
+::-webkit-scrollbar-track{background:var(--bg)}
+::-webkit-scrollbar-thumb{background:var(--border-hi);border-radius:3px}
+::-webkit-scrollbar-thumb:hover{background:var(--teal)}
+
+/* NP tab — right panel takes full width */
+#right.np-mode {
+  grid-column: 1 / -1;
+}
+#layout.np-mode {
+  grid-template-columns: 60px 1fr;
+}
+#left.np-mode {
+  min-width: 0;
+  padding: 8px;
+}
+  #layout{grid-template-columns:1fr}
+  #left{border-right:none;border-bottom:1px solid var(--border)}
+  #lower{grid-template-columns:1fr}
+}
+
+/* graph node/edge animations */
+@keyframes node-pulse{0%,100%{filter:brightness(1)}50%{filter:brightness(1.5) drop-shadow(0 0 6px currentColor)}}
+.node-anim{animation:node-pulse .5s ease-in-out}
+@keyframes fadeUp{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+.fade-up{animation:fadeUp .22s ease forwards}
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header id="hdr">
+  <h1>Dominating Set Problem</h1>
+  <span class="sub">Interactive Teaching Tool &middot; Algorithms I &middot; Kety Adenew | 20230003490</span>
+</header>
+
+<!-- TABS -->
+<nav id="tabs">
+  <button class="tab active" data-algo="greedy" onclick="switchAlgo('greedy')">Greedy Algorithm <span class="badge">O(n²)</span></button>
+  <button class="tab" data-algo="brute" onclick="switchAlgo('brute')">Brute Force <span class="badge">O(2ⁿ)</span></button>
+  <button class="tab" data-algo="compare" onclick="switchAlgo('compare')">Compare Both <span class="badge">side-by-side</span></button>
+  <button class="tab" data-algo="np" onclick="switchAlgo('np')">NP-Completeness Proof</button>
+</nav>
+
+<!-- INTRO STRIP -->
+<div id="intro-strip">
+  <div class="collapsible flat open">
+    <div class="coll-hdr" onclick="toggleColl(this)">
+      <h3><span class="sec-tag">1. The Problem</span> What is the Dominating Set Problem?</h3>
+      <span class="caret">▼</span>
+    </div>
+    <div class="coll-body" style="padding:0 24px 22px">
+      <div class="edu-prose">
+        <p>A <strong>dominating set</strong> of a graph G = (V, E) is a subset D of vertices such that every vertex in V is either in D, or is directly connected (adjacent) to at least one vertex in D. The Dominating Set Problem asks: does a dominating set of size at most k exist?</p>
+        <p>Think of it this way — place WiFi routers in a building where rooms are vertices and corridors are edges. You want every room to either have a router or be next to a room that does. The minimum number of routers needed is the minimum dominating set.</p>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-top:14px">
+        <div class="cbox cyan"><strong>WiFi Coverage</strong>Place routers so every room is covered or adjacent to one. Minimum dominating set = minimum routers.</div>
+        <div class="cbox gold"><strong>Social Influence</strong>Pick a minimum set of influencers so every person either is an influencer or knows one.</div>
+        <div class="cbox purple"><strong>Sensor Networks</strong>Deploy minimum sensors so every node is monitored directly or by a neighbor.</div>
+      </div>
+      <div class="cbox gold" style="margin-top:12px">
+        <strong>Key distinction from Vertex Cover</strong>
+        Vertex Cover must touch every <em>edge</em>. Dominating Set must be close to every <em>vertex</em>. They are related but different problems — and this relationship is exactly what the NP-completeness proof exploits.
+      </div>
+    </div>
+  </div>
+  <!-- Section 2: Three Approaches -->
+  <div class="collapsible flat open">
+    <div class="coll-hdr" onclick="toggleColl(this)">
+      <h3><span class="sec-tag">2. Approaches</span> How Do We Solve It?</h3>
+      <span class="caret">▼</span>
+    </div>
+    <div class="coll-body" style="padding:0 24px 22px">
+      <div class="edu-prose"><p>Since Dominating Set is NP-complete, no efficient exact algorithm is known for all cases. We study two approaches:</p></div>
+      <div style="display:flex;flex-direction:column;gap:9px;margin-top:12px">
+        <div style="background:var(--bg);border:1px solid var(--border);border-left:3px solid var(--red);border-radius:var(--r-lg);padding:13px 15px">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+            <span style="font-size:.88rem;font-weight:700;color:var(--text)">Brute Force</span>
+            <span style="font-family:var(--mono);font-size:.76rem;background:rgba(239,68,68,.15);color:var(--red);padding:2px 8px;border-radius:4px">O(2ⁿ · n)</span>
+          </div>
+          <div style="font-size:.72rem;color:var(--text-dim);font-family:var(--mono);margin-bottom:7px">Exact — Exponential</div>
+          <div style="font-size:.84rem;color:var(--text-sec)">Try every subset of vertices. For each subset, check if it dominates all vertices. Keep the smallest valid subset. Guarantees the optimal answer but is completely impractical for large graphs — 30 vertices means over a billion subsets to check.</div>
+        </div>
+        <div style="background:var(--bg);border:1px solid var(--border);border-left:3px solid var(--green);border-radius:var(--r-lg);padding:13px 15px">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+            <span style="font-size:.88rem;font-weight:700;color:var(--text)">Greedy Heuristic</span>
+            <span style="font-family:var(--mono);font-size:.76rem;background:rgba(16,185,129,.15);color:var(--green);padding:2px 8px;border-radius:4px">O(n²)</span>
+          </div>
+          <div style="font-size:.72rem;color:var(--text-dim);font-family:var(--mono);margin-bottom:7px">Practical — Polynomial — Approximate</div>
+          <div style="font-size:.84rem;color:var(--text-sec)">At each step, pick the vertex that dominates the most currently undominated vertices (itself + undominated neighbors). Repeat until all vertices are dominated. Fast and practical — but not always optimal. Approximation ratio: O(ln n), same as Set Cover.</div>
+        </div>
+      </div>
+      <div class="cbox" style="margin-top:12px">
+        <strong>Try it above</strong>
+        Use the <strong>Compare Both</strong> tab to run both algorithms on the same graph and watch the operation counter gap grow. Load the "Counterexample" preset to see a case where greedy gives a non-optimal answer.
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- MAIN LAYOUT -->
+<div id="layout">
+
+  <!-- LEFT PANEL -->
+  <aside id="left">
+
+    <div class="pcard">
+      <div class="plabel">Graph Input</div>
+      <div class="irow">
+        <input id="graph-input" type="text" placeholder='e.g. 0-1,1-2,2-3,3-0,1-3' />
+        <button class="btn-apply" onclick="applyCustom()">Apply</button>
+      </div>
+      <div id="k-wrap">
+        <label for="k-input">Target k =</label>
+        <input id="k-input" type="number" min="1" value="2" />
+        <span style="font-size:.72rem;color:var(--text-dim);font-family:var(--mono);margin-left:4px">(for brute force)</span>
+      </div>
+    </div>
+
+    <div class="pcard">
+      <div class="plabel">Preset Examples</div>
+      <div class="presets">
+        <button class="btn-preset" onclick="loadPreset(0)"><span class="pname">Classic</span>6-node connected graph</button>
+        <button class="btn-preset" onclick="loadPreset(1)"><span class="pname">Star</span>Hub + 5 leaves</button>
+        <button class="btn-preset" onclick="loadPreset(2)"><span class="pname">Path</span>Linear chain of 7</button>
+        <button class="btn-preset" onclick="loadPreset(3)"><span class="pname">Grid</span>3×3 grid graph</button>
+        <button class="btn-preset" onclick="loadPreset(4)"><span class="pname">Counterexample</span>Greedy not optimal</button>
+        <button class="btn-preset" onclick="loadPreset(5)"><span class="pname">Dense</span>Nearly complete graph</button>
+      </div>
+    </div>
+
+    <div class="pcard">
+      <div class="plabel">Animation Speed</div>
+      <div class="srow">
+        <span class="slabel">0.25×</span>
+        <input id="spd-slider" type="range" min=".25" max="4" step=".25" value="1" oninput="updateSpeed(this.value)"/>
+        <span id="spd-disp">1×</span>
+      </div>
+    </div>
+
+    <div class="pcard">
+      <div class="plabel">Playback Controls</div>
+      <div class="ctrl-btns">
+        <button class="cbtn" id="btn-build" onclick="buildSteps()"><span class="ic">⚙</span>Build Steps</button>
+        <button class="cbtn" id="btn-step"  onclick="stepOnce()" disabled><span class="ic">⏭</span>Step</button>
+        <button class="cbtn" id="btn-play"  onclick="playAnim()" disabled><span class="ic">▶</span>Play</button>
+        <button class="cbtn" id="btn-pause" onclick="pauseAnim()" disabled><span class="ic">⏸</span>Pause</button>
+        <button class="cbtn" id="btn-reset" onclick="resetAnim()"><span class="ic">↺</span>Reset</button>
+      </div>
+      <div class="strow">
+        <div id="step-ctr">Step <span id="cur-s">0</span> / <span id="tot-s">0</span></div>
+        <div id="status">Idle</div>
+      </div>
+    </div>
+
+    <div class="pcard">
+      <div class="plabel">Live Statistics</div>
+      <div class="ctr-grid">
+        <div class="ctr-box"><div class="ctr-lbl">Checks</div><div class="ctr-val" id="ctr-checks">0</div></div>
+        <div class="ctr-box"><div class="ctr-lbl">Iterations</div><div class="ctr-val" id="ctr-iters">0</div></div>
+        <div class="ctr-box" id="ctr-result" style="grid-column:1/-1"><div class="ctr-lbl">Dominating Set Found</div><div class="ctr-val" id="ctr-set">—</div></div>
+      </div>
+      <div id="cmp-section">
+        <div class="plabel" style="margin-top:10px">Operation Comparison</div>
+        <div class="cmp-row"><span class="cmp-lbl" style="color:var(--green)">Greedy</span><div class="cmp-bar-wrap"><div class="cmp-bar" id="cmp-greedy" style="background:var(--green);width:0%"></div></div><span class="cmp-val" id="cmp-v-greedy">0</span></div>
+        <div class="cmp-row"><span class="cmp-lbl" style="color:var(--red)">Brute</span><div class="cmp-bar-wrap"><div class="cmp-bar" id="cmp-brute" style="background:var(--red);width:0%"></div></div><span class="cmp-val" id="cmp-v-brute">0</span></div>
+      </div>
+    </div>
+
+  </aside>
+
+  <!-- RIGHT PANEL -->
+  <main id="right">
+
+    <!-- Graph visualization (greedy + brute single view) -->
+    <div id="graph-card">
+      <h3 id="viz-title">Graph Visualization — Greedy Algorithm</h3>
+      <svg id="graph-svg" viewBox="0 0 680 300" preserveAspectRatio="xMidYMid meet"></svg>
+      <div id="legend">
+        <div class="leg-item"><div class="leg-dot" style="background:var(--node-default)"></div>Unvisited</div>
+        <div class="leg-item"><div class="leg-dot" style="background:var(--node-selected)"></div>In Dominating Set</div>
+        <div class="leg-item"><div class="leg-dot" style="background:var(--node-dominated)"></div>Dominated</div>
+        <div class="leg-item"><div class="leg-dot" style="background:var(--node-checking)"></div>Checking</div>
+        <div class="leg-item"><div class="leg-dot" style="background:var(--node-undom)"></div>Undominated</div>
+        <div class="leg-item"><div class="leg-dot" style="background:var(--node-cover)"></div>Cover Vertex</div>
+      </div>
+    </div>
+
+    <!-- Compare panel (shown only on compare tab) -->
+    <div id="compare-panel" style="display:none">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
+
+        <!-- Greedy side -->
+        <div style="background:var(--bg-card);border:1px solid var(--border);border-top:3px solid var(--green);border-radius:var(--r-lg);padding:14px">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+            <div style="font-size:.82rem;font-weight:700;color:var(--green)">Greedy Algorithm</div>
+            <div style="font-family:var(--mono);font-size:.72rem;background:rgba(16,185,129,.15);color:var(--green);padding:2px 8px;border-radius:4px">O(n²)</div>
+          </div>
+          <svg id="cmp-svg-greedy" viewBox="0 0 320 220" preserveAspectRatio="xMidYMid meet" style="width:100%;background:var(--bg);border-radius:var(--r);border:1px solid var(--border);display:block"></svg>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:10px">
+            <div style="background:var(--bg);border:1px solid var(--border);border-radius:var(--r);padding:7px;text-align:center">
+              <div style="font-size:.62rem;color:var(--text-dim);font-family:var(--mono);text-transform:uppercase;letter-spacing:.06em">Operations</div>
+              <div style="font-size:1.2rem;font-weight:700;font-family:var(--mono);color:var(--green)" id="cmp-ops-greedy">0</div>
+            </div>
+            <div style="background:var(--bg);border:1px solid var(--border);border-radius:var(--r);padding:7px;text-align:center">
+              <div style="font-size:.62rem;color:var(--text-dim);font-family:var(--mono);text-transform:uppercase;letter-spacing:.06em">Set Size</div>
+              <div style="font-size:1.2rem;font-weight:700;font-family:var(--mono);color:var(--gold-lt)" id="cmp-size-greedy">—</div>
+            </div>
+          </div>
+          <div style="margin-top:8px;background:var(--bg);border:1px solid var(--border);border-radius:var(--r);padding:7px;font-family:var(--mono);font-size:.72rem;color:var(--text-sec)">
+            Set: <span id="cmp-set-greedy" style="color:var(--cyan-lt)">—</span>
+          </div>
+        </div>
+
+        <!-- Brute Force side -->
+        <div style="background:var(--bg-card);border:1px solid var(--border);border-top:3px solid var(--red);border-radius:var(--r-lg);padding:14px">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+            <div style="font-size:.82rem;font-weight:700;color:var(--red)">Brute Force</div>
+            <div style="font-family:var(--mono);font-size:.72rem;background:rgba(239,68,68,.15);color:var(--red);padding:2px 8px;border-radius:4px">O(2ⁿ)</div>
+          </div>
+          <svg id="cmp-svg-brute" viewBox="0 0 320 220" preserveAspectRatio="xMidYMid meet" style="width:100%;background:var(--bg);border-radius:var(--r);border:1px solid var(--border);display:block"></svg>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:10px">
+            <div style="background:var(--bg);border:1px solid var(--border);border-radius:var(--r);padding:7px;text-align:center">
+              <div style="font-size:.62rem;color:var(--text-dim);font-family:var(--mono);text-transform:uppercase;letter-spacing:.06em">Operations</div>
+              <div style="font-size:1.2rem;font-weight:700;font-family:var(--mono);color:var(--red)" id="cmp-ops-brute">0</div>
+            </div>
+            <div style="background:var(--bg);border:1px solid var(--border);border-radius:var(--r);padding:7px;text-align:center">
+              <div style="font-size:.62rem;color:var(--text-dim);font-family:var(--mono);text-transform:uppercase;letter-spacing:.06em">Set Size</div>
+              <div style="font-size:1.2rem;font-weight:700;font-family:var(--mono);color:var(--gold-lt)" id="cmp-size-brute">—</div>
+            </div>
+          </div>
+          <div style="margin-top:8px;background:var(--bg);border:1px solid var(--border);border-radius:var(--r);padding:7px;font-family:var(--mono);font-size:.72rem;color:var(--text-sec)">
+            Set: <span id="cmp-set-brute" style="color:var(--cyan-lt)">—</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Verdict box -->
+      <div id="cmp-verdict" style="margin-top:12px;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r-lg);padding:13px 16px;font-size:.86rem;color:var(--text-sec);min-height:44px">
+        🎓 Click <strong>Build Steps</strong> then <strong>Play</strong> to run both algorithms simultaneously on the same graph.
+      </div>
+
+      <!-- Legend -->
+      <div id="legend" style="margin-top:10px;display:flex;flex-wrap:wrap;gap:10px">
+        <div class="leg-item"><div class="leg-dot" style="background:var(--node-default)"></div>Unvisited</div>
+        <div class="leg-item"><div class="leg-dot" style="background:var(--node-selected)"></div>In Dominating Set</div>
+        <div class="leg-item"><div class="leg-dot" style="background:var(--node-dominated)"></div>Dominated</div>
+        <div class="leg-item"><div class="leg-dot" style="background:var(--node-checking)"></div>Checking</div>
+        <div class="leg-item"><div class="leg-dot" style="background:var(--node-undom)"></div>Undominated</div>
+        <div class="leg-item"><div class="leg-dot" style="background:var(--node-cover)"></div>Optimal (Brute)</div>
+      </div>
+    </div>
+
+    <!-- Step explanation -->
+    <div id="step-box">🎓 Click <strong>Build Steps</strong> to prepare the animation, then use <strong>Step</strong> or <strong>Play</strong> to walk through the algorithm step by step.</div>
+
+    <!-- Pseudocode + History -->
+    <div id="lower">
+      <div id="pseudo-card">
+        <div class="card-title" id="pseudo-title">Pseudocode — Greedy Algorithm</div>
+        <div id="pseudo-list"></div>
+      </div>
+      <div id="hist-card">
+        <div class="card-title">Step History <span style="color:var(--text-dim);font-weight:400">(click to jump)</span></div>
+        <div id="hist-body">
+          <table id="hist-table">
+            <thead><tr><th>#</th><th>Action</th><th>Vertex</th><th>Set Size</th><th>Undominated</th></tr></thead>
+            <tbody id="hist-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- NP panel (shown only on NP tab) -->
+    <div id="np-panel" style="display:none">
+      <div class="collapsible open" style="margin-top:4px">
+        <div class="coll-hdr" onclick="toggleColl(this)">
+          <h3><span class="sec-tag">NP-Completeness</span> Proving Dominating Set is NP-Complete</h3>
+          <span class="caret">▼</span>
+        </div>
+        <div class="coll-body">
+          <div class="edu-prose">
+            <p>To prove NP-completeness we need two things: (1) show the problem is <em>in NP</em> — a proposed solution can be checked fast, and (2) show it is <em>NP-hard</em> — reduce a known NP-complete problem to it. We reduce from <strong>Vertex Cover</strong>.</p>
+          </div>
+
+          <div class="cbox purple"><strong>Reminder — Vertex Cover vs Dominating Set</strong>Vertex Cover: pick k vertices so every <em>edge</em> has at least one endpoint selected. Dominating Set: pick k vertices so every <em>vertex</em> is either selected or next to one that is. Same graph, different goal.</div>
+
+          <!-- STEP 1 -->
+          <div class="proof-block">
+            <div class="pt">Step 1 — Dominating Set is in NP</div>
+            Someone gives you a proposed dominating set D. Can you verify it quickly?<br><br>
+            Yes. Go through every vertex v in the graph:<br>
+            &nbsp;&nbsp;Mark v if v ∈ D, or if any neighbor of v is in D.<br>
+            &nbsp;&nbsp;At the end — are all vertices marked? If yes: valid. If no: invalid.<br><br>
+            That's one pass through all vertices and edges → <span class="res">O(n + m) — polynomial ✓</span>
+          </div>
+
+          <!-- STEP 2 - Construction -->
+          <div class="proof-block">
+            <div class="pt">Step 2 — The Construction (Vertex Cover → Dominating Set)</div>
+            Given a Vertex Cover instance: graph G = (V, E), integer k.<br><br>
+            Build a new graph G' as follows:<br>
+            &nbsp;&nbsp;Keep all original vertices and edges from G.<br>
+            &nbsp;&nbsp;For each edge (u, v) ∈ E — add one brand new small vertex w_uv.<br>
+            &nbsp;&nbsp;Connect w_uv only to u and v. Nothing else.<br><br>
+            These new vertices are called <strong>gadget vertices</strong>. One per edge.<br><br>
+            <span class="step">Claim:</span> G has a vertex cover of size ≤ k &nbsp;⟺&nbsp; G' has a dominating set of size ≤ k<br>
+            <span class="step">Construction time:</span> O(|E|) new vertices and edges → polynomial ✓
+          </div>
+
+          <!-- DIAGRAM -->
+          <div id="reduction-svg-wrap">
+            <h4>Reduction Diagram — G (Vertex Cover) → G' (Dominating Set)</h4>
+            <svg id="red-svg" viewBox="0 0 680 260" style="width:100%;display:block"></svg>
+            <div style="display:flex;gap:12px;margin-top:8px;flex-wrap:wrap">
+              <div class="leg-item"><div class="leg-dot" style="background:var(--teal-lt)"></div>Original vertices — same in G and G'</div>
+              <div class="leg-item"><div class="leg-dot" style="background:var(--gold-lt)"></div>Gadget vertices w_uv — one per edge, added to G'</div>
+              <div class="leg-item"><div class="leg-dot" style="background:var(--purple-lt)"></div>Selected (Vertex Cover = Dominating Set)</div>
+            </div>
+          </div>
+
+          <!-- KEY INSIGHT BOX -->
+          <div class="cbox gold">
+            <strong>The Key Insight — Why Gadget Vertices Make This Work</strong>
+            Each gadget vertex w_uv is connected ONLY to u and v. That means w_uv can only be dominated by itself, u, or v — nothing else can reach it.<br><br>
+            Because of this: we can always replace a gadget vertex in our dominating set with one of its original neighbors (u or v) and do at least as well — the original vertex dominates everything w_uv dominates, and possibly more.<br><br>
+            So there always exists a minimum dominating set of G' that contains ONLY original vertices. This is the bridge between the two problems.
+          </div>
+
+          <!-- FORWARD DIRECTION -->
+          <div class="proof-block">
+            <div class="pt">Forward Direction: Vertex Cover → Dominating Set</div>
+            <span class="step">Suppose</span> C is a vertex cover of G with |C| ≤ k. We claim C is also a dominating set of G'.<br><br>
+            Every vertex in G' is one of two types:<br><br>
+            <strong>Type 1 — Original vertex v:</strong><br>
+            &nbsp;&nbsp;If v ∈ C → v is in the dominating set. Dominated. ✓<br>
+            &nbsp;&nbsp;If v ∉ C → v has at least one edge in G (assume no isolated vertices).<br>
+            &nbsp;&nbsp;&nbsp;&nbsp;Since C is a vertex cover, the other end of that edge is in C.<br>
+            &nbsp;&nbsp;&nbsp;&nbsp;That neighbor is adjacent to v in G' → v is dominated. ✓<br><br>
+            <strong>Type 2 — Gadget vertex w_uv (created for edge u-v):</strong><br>
+            &nbsp;&nbsp;Since C covers edge (u,v) in G → at least one of u, v is in C.<br>
+            &nbsp;&nbsp;w_uv is connected to both u and v → w_uv is dominated. ✓<br><br>
+            <span class="res">Every vertex in G' is dominated → G' has a dominating set of size ≤ k ✓</span>
+          </div>
+
+          <!-- BACKWARD DIRECTION -->
+          <div class="proof-block">
+            <div class="pt">Backward Direction: Dominating Set → Vertex Cover</div>
+            <span class="step">Suppose</span> D is a dominating set of G' with |D| ≤ k.<br><br>
+            <strong>Step 1 — Clean up D (replace gadget vertices with originals):</strong><br>
+            &nbsp;&nbsp;If any gadget vertex w_uv ∈ D, replace it with u.<br>
+            &nbsp;&nbsp;Why is this safe? u dominates everything w_uv dominates (u and v) plus possibly more.<br>
+            &nbsp;&nbsp;After all replacements: D contains only original vertices, |D| ≤ k still holds.<br><br>
+            <strong>Step 2 — Show D is a vertex cover of G:</strong><br>
+            &nbsp;&nbsp;Take any edge (u,v) in G. Its gadget vertex w_uv exists in G'.<br>
+            &nbsp;&nbsp;D dominates all of G' → w_uv is dominated → w_uv ∈ D, or u ∈ D, or v ∈ D.<br>
+            &nbsp;&nbsp;After Step 1, w_uv ∉ D → so u ∈ D or v ∈ D → edge (u,v) is covered. ✓<br><br>
+            <span class="res">Every edge in G is covered → D is a vertex cover of G with |D| ≤ k ✓</span>
+          </div>
+
+          <!-- EDGE CASE NOTE -->
+          <div class="cbox cyan">
+            <strong>Edge Case — Isolated Vertices</strong>
+            The proof assumes no isolated vertices in G (vertices with no edges). An isolated vertex in G creates no gadget vertex in G', meaning it must dominate itself in any dominating set of G'. It also plays no role in Vertex Cover. So isolated vertices are excluded from both sides of the reduction — this is valid and the proof holds.
+          </div>
+
+          <!-- CONCLUSION -->
+          <div class="cbox green">
+            <strong>Conclusion — Dominating Set is NP-Complete</strong>
+            ① In NP: a proposed solution can be verified in O(n+m) ✓<br>
+            ② NP-hard: Vertex Cover reduces to Dominating Set in polynomial time ✓<br>
+            ③ Both directions of the reduction are correct ✓<br><br>
+            Since Vertex Cover is NP-complete and reduces to Dominating Set in polynomial time — <strong>Dominating Set is NP-complete</strong>.
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Educational sections -->
+    <div id="edu">
+
+      <div class="collapsible open">
+        <div class="coll-hdr" onclick="toggleColl(this)">
+          <h3><span class="sec-tag">3. Greedy Design</span> How the Greedy Algorithm Works &amp; Why</h3>
+          <span class="caret">▼</span>
+        </div>
+        <div class="coll-body">
+          <div class="edu-prose">
+            <p><strong>Design Paradigm: Greedy.</strong> The greedy algorithm uses a simple rule at every step: <strong>pick the vertex that dominates the most currently undominated vertices</strong>. A vertex dominates itself and all its neighbors — so we count how many of those are not yet dominated, and pick the one with the highest count.</p>
+            <p>We repeat this until every vertex is dominated. The result is a valid dominating set, found in polynomial time. This is a <strong>greedy</strong> approach because at each step we make the locally optimal choice — the vertex with the highest immediate gain — without looking ahead or reconsidering past choices.</p>
+          </div>
+          <div class="proof-block">
+            <div class="pt">Greedy Selection Criterion</div>
+            At each step, compute for every unselected vertex v:<br><br>
+            &nbsp;&nbsp;<span class="step">gain(v)</span> = |{v} ∪ N(v)| ∩ undominated|<br><br>
+            Select v* = argmax gain(v)<br>
+            Add v* to D, mark v* and all its neighbors as dominated.<br>
+            Repeat until all vertices are dominated.
+          </div>
+          <div class="cbox gold">
+            <strong>Approximation Ratio: O(ln n)</strong>
+            The greedy algorithm for Dominating Set gives a solution of size at most O(ln n) times the optimal. This follows from its equivalence to the Set Cover problem — each vertex "covers" itself and its neighbors, and greedy Set Cover is known to achieve a ln(n) approximation. It cannot do better unless P = NP.
+          </div>
+          <div class="cbox red">
+            <strong>Counterexample — greedy is not always optimal</strong>
+            Load the "Counterexample" preset. The graph is constructed so greedy picks a suboptimal vertex first, leading to a dominating set of size 3, while the optimal solution has size 2. This shows greedy is a heuristic — correct and fast, but not guaranteed optimal.
+          </div>
+        </div>
+      </div>
+
+      <div class="collapsible open">
+        <div class="coll-hdr" onclick="toggleColl(this)">
+          <h3><span class="sec-tag">4. Worked Example</span> Greedy on the Classic 6-Node Graph</h3>
+          <span class="caret">▼</span>
+        </div>
+        <div class="coll-body">
+          <div class="edu-prose"><p>Graph: vertices {0,1,2,3,4,5}, edges {0-1, 1-2, 2-3, 3-4, 4-5, 5-0, 1-4}. All 6 vertices undominated initially.</p></div>
+          <div style="display:flex;flex-direction:column;gap:6px;margin-top:10px">
+            <div style="display:flex;gap:9px;align-items:flex-start;background:var(--bg);border:1px solid var(--border);border-radius:var(--r);padding:9px 11px;font-size:.82rem">
+              <div style="background:var(--purple);color:#fff;width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:.7rem;font-weight:700;flex-shrink:0;font-family:var(--mono)">1</div>
+              <div style="color:var(--text-sec)">Compute gain for each vertex. Vertex <code>1</code> dominates {0,1,2,4} = 4 vertices (itself + neighbors 0,2,4). Vertex <code>4</code> dominates {1,3,4,5} = 4 vertices. Tie — pick vertex <code>1</code>. Add to D. Mark {0,1,2,4} dominated.</div>
+            </div>
+            <div style="display:flex;gap:9px;align-items:flex-start;background:var(--bg);border:1px solid var(--border);border-radius:var(--r);padding:9px 11px;font-size:.82rem">
+              <div style="background:var(--purple);color:#fff;width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:.7rem;font-weight:700;flex-shrink:0;font-family:var(--mono)">2</div>
+              <div style="color:var(--text-sec)">Remaining undominated: {3, 5}. Recompute gains. Vertex <code>3</code> dominates {3,4,5} ∩ undominated = {3,5} = 2. Vertex <code>5</code> dominates {4,5,0} ∩ undominated = {5} = 1. Pick vertex <code>3</code>. Add to D. Mark {3,5} dominated.</div>
+            </div>
+            <div style="display:flex;gap:9px;align-items:flex-start;background:var(--bg);border:1px solid var(--border);border-radius:var(--r);padding:9px 11px;font-size:.82rem">
+              <div style="background:var(--green);color:#fff;width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:.7rem;font-weight:700;flex-shrink:0;font-family:var(--mono)">✓</div>
+              <div style="color:var(--text-sec)">All 6 vertices dominated. <strong style="color:var(--gold-lt)">D = {1, 3}</strong>, size = 2. This is optimal for this graph.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Growth chart -->
+      <div id="growth-card">
+        <h3><span class="sec-tag" style="font-size:.7rem">5. Complexity</span>&nbsp;Operations vs Graph Size n</h3>
+        <div id="n-ctrls">
+          <label>Max n = </label>
+          <input id="n-slider" type="range" min="5" max="30" step="1" value="20" oninput="updateGrowth(this.value)" style="width:130px"/>
+          <span id="n-disp">20</span>
+        </div>
+        <canvas id="growth-canvas"></canvas>
+        <div class="chart-leg">
+          <div class="chart-leg-item"><div class="chart-leg-line" style="background:var(--green)"></div>Greedy O(n²)</div>
+          <div class="chart-leg-item"><div class="chart-leg-line" style="background:var(--red)"></div>Brute Force O(2ⁿ)</div>
+        </div>
+        <div class="edu-prose" style="margin-top:10px">
+          <p>Drag the slider right and watch Brute Force explode exponentially while Greedy grows as a polynomial. At n=20, greedy needs ~400 operations. Brute force needs over 1,000,000. At n=30 the gap is astronomical — this is what NP-complete means in practice.</p>
+        </div>
+      </div>
+
+    </div><!-- /edu -->
+
+  </main>
+</div><!-- /layout -->
+
+<script>
+/* ═══════════════════════════════════════════════════════════
+   GRAPH DATA & STATE
+═══════════════════════════════════════════════════════════ */
+let currentAlgo = 'greedy';
+let graph = { nodes: [], edges: [], pos: {} };
+let steps = [];
+let stepIdx = 0;
+let animTimer = null;
+let speed = 1;
+let appStatus = 'idle';
+let histRows = [];
+
+// Preset graphs: {nodes, edges, k, pos}
+const PRESETS = [
+  { // 0: Classic 6-node
+    nodes:[0,1,2,3,4,5],
+    edges:[[0,1],[1,2],[2,3],[3,4],[4,5],[5,0],[1,4]],
+    k:2,
+    pos:{0:[120,150],1:[240,80],2:[360,80],3:[480,150],4:[360,220],5:[240,220]}
+  },
+  { // 1: Star
+    nodes:[0,1,2,3,4,5],
+    edges:[[0,1],[0,2],[0,3],[0,4],[0,5]],
+    k:1,
+    pos:{0:[340,150],1:[200,60],2:[480,60],3:[180,240],4:[500,240],5:[340,270]}
+  },
+  { // 2: Path
+    nodes:[0,1,2,3,4,5,6],
+    edges:[[0,1],[1,2],[2,3],[3,4],[4,5],[5,6]],
+    k:3,
+    pos:{0:[80,150],1:[180,150],2:[280,150],3:[380,150],4:[480,150],5:[580,150],6:[650,150]}
+  },
+  { // 3: 3x3 Grid
+    nodes:[0,1,2,3,4,5,6,7,8],
+    edges:[[0,1],[1,2],[3,4],[4,5],[6,7],[7,8],[0,3],[3,6],[1,4],[4,7],[2,5],[5,8]],
+    k:3,
+    pos:{0:[160,80],1:[340,80],2:[520,80],3:[160,160],4:[340,160],5:[520,160],6:[160,240],7:[340,240],8:[520,240]}
+  },
+  { // 4: Counterexample (greedy gives size 3, optimal is {2,4} size 2)
+    nodes:[0,1,2,3,4,5,6,7],
+    edges:[[0,4],[0,5],[0,6],[0,7],[1,4],[2,5],[2,6],[2,7],[3,4],[4,7]],
+    k:2,
+    pos:{0:[180,80],1:[80,200],2:[480,80],3:[80,340],4:[180,340],5:[580,200],6:[580,340],7:[340,220]}
+  },
+  { // 5: Dense
+    nodes:[0,1,2,3,4,5],
+    edges:[[0,1],[0,2],[0,3],[1,2],[1,4],[2,3],[2,5],[3,4],[4,5],[3,5]],
+    k:2,
+    pos:{0:[180,100],1:[400,100],2:[290,180],3:[180,260],4:[400,260],5:[520,180]}
+  }
+];
+
+/* ═══════════════════════════════════════════════════════════
+   PSEUDOCODE DEFINITIONS
+═══════════════════════════════════════════════════════════ */
+const PSEUDOS = {
+  greedy: [
+    {i:0,c:'<span class="kw">function</span> <span class="fn">GreedyDomSet</span>(G=(V,E))',t:'Entry point. Returns a dominating set D.'},
+    {i:1,c:'D ← ∅  <span class="cm">// dominating set, starts empty</span>',t:'D will hold the vertices we select. Starts empty.'},
+    {i:1,c:'undom ← V  <span class="cm">// all vertices undominated</span>',t:'Track which vertices are not yet dominated.'},
+    {i:1,c:'<span class="kw">while</span> undom ≠ ∅ <span class="kw">do</span>',t:'Keep going until every vertex is dominated.'},
+    {i:2,c:'<span class="kw">for each</span> v ∈ V \\ D <span class="kw">do</span>',t:'Consider every vertex not yet in D.'},
+    {i:3,c:'gain(v) ← |({v} ∪ N(v)) ∩ undom|',t:'Count how many undominated vertices v would cover: itself + its neighbors.'},
+    {i:2,c:'<span class="kw">end for</span>',t:''},
+    {i:2,c:'v* ← argmax gain(v)',t:'Pick the vertex with the highest gain — the greedy choice.'},
+    {i:2,c:'D ← D ∪ {v*}',t:'Add v* to the dominating set.'},
+    {i:2,c:'undom ← undom \\ ({v*} ∪ N(v*))',t:'Mark v* and all its neighbors as dominated.'},
+    {i:1,c:'<span class="kw">end while</span>',t:''},
+    {i:1,c:'<span class="kw">return</span> D',t:'Return the dominating set found.'},
+    {i:0,c:'<span class="kw">end function</span>',t:''}
+  ],
+  brute: [
+    {i:0,c:'<span class="kw">function</span> <span class="fn">BruteForceDomSet</span>(G=(V,E), k)',t:'Try every subset of V up to size k.'},
+    {i:1,c:'best ← V  <span class="cm">// worst case: all vertices</span>',t:'Initialize best to the trivial solution (all vertices).'},
+    {i:1,c:'<span class="kw">for each</span> S ⊆ V <span class="kw">with</span> |S| ≤ k <span class="kw">do</span>',t:'Enumerate every subset of size up to k. There are O(n^k) such subsets.'},
+    {i:2,c:'<span class="kw">if</span> isDominating(G, S) <span class="kw">then</span>',t:'Check if S dominates all vertices.'},
+    {i:3,c:'<span class="kw">if</span> |S| < |best| <span class="kw">then</span> best ← S',t:'Update best if this is a smaller valid solution.'},
+    {i:2,c:'<span class="kw">end if</span>',t:''},
+    {i:1,c:'<span class="kw">end for</span>',t:''},
+    {i:1,c:'<span class="kw">return</span> best',t:'Return the smallest dominating set found.'},
+    {i:0,c:'<span class="kw">end function</span>',t:''},
+    {i:0,c:'',t:''},
+    {i:0,c:'<span class="kw">function</span> <span class="fn">isDominating</span>(G, S)',t:'Check if S is a valid dominating set.'},
+    {i:1,c:'<span class="kw">for each</span> v ∈ V <span class="kw">do</span>',t:'Every vertex must be dominated.'},
+    {i:2,c:'<span class="kw">if</span> v ∉ S <span class="kw">and</span> N(v) ∩ S = ∅ <span class="kw">then</span>',t:'v is not in S and has no neighbor in S — not dominated.'},
+    {i:3,c:'<span class="kw">return</span> <span class="kw">false</span>',t:'S is not a dominating set.'},
+    {i:1,c:'<span class="kw">return</span> <span class="kw">true</span>',t:'All vertices dominated.'},
+    {i:0,c:'<span class="kw">end function</span>',t:''}
+  ],
+  compare: [
+    {i:0,c:'<span class="cm">// Run both on the same graph and compare</span>',t:''},
+    {i:0,c:'<span class="fn">GreedyDomSet</span>(G)  → O(n²) operations',t:'Greedy is polynomial — practical for large graphs.'},
+    {i:0,c:'<span class="fn">BruteForceDomSet</span>(G, k) → O(2ⁿ·n)',t:'Brute force is exponential — impractical beyond ~20 nodes.'},
+    {i:0,c:'<span class="cm">// Greedy may not be optimal. Brute force always is.</span>',t:''},
+  ],
+  np: [
+    {i:0,c:'<span class="cm">// NP-Completeness Proof</span>',t:''},
+    {i:0,c:'<span class="kw">Step 1:</span> Show Dom-Set ∈ NP',t:'Verify a certificate in polynomial time.'},
+    {i:1,c:'Certificate: subset D with |D| ≤ k',t:''},
+    {i:1,c:'Verify: ∀v ∈ V: v ∈ D or N(v)∩D ≠ ∅  → O(n+m)',t:''},
+    {i:0,c:'<span class="kw">Step 2:</span> Vertex-Cover ≤ₚ Dom-Set',t:'Polynomial reduction from VC.'},
+    {i:1,c:'For each edge (u,v) ∈ G: add w_uv adjacent to u,v',t:'Edge-subdivision gadget.'},
+    {i:1,c:'G has VC of size k ⟺ G\' has DS of size k',t:'Forward and backward correctness.'},
+  ]
+};
+
+/* ═══════════════════════════════════════════════════════════
+   GRAPH RENDERING — into any SVG element
+═══════════════════════════════════════════════════════════ */
+function renderGraphInSVG(svgId, nodeStates, g, W, H) {
+  const svg = document.getElementById(svgId);
+  if (!svg) return;
+  svg.innerHTML = '';
+  const ns = 'http://www.w3.org/2000/svg';
+
+  const defs = document.createElementNS(ns,'defs');
+  defs.innerHTML = `
+    <filter id="gs-sel"><feDropShadow dx="0" dy="0" stdDeviation="4" flood-color="#8b5cf6" flood-opacity=".8"/></filter>
+    <filter id="gs-dom"><feDropShadow dx="0" dy="0" stdDeviation="3" flood-color="#0e7490" flood-opacity=".7"/></filter>
+    <filter id="gs-chk"><feDropShadow dx="0" dy="0" stdDeviation="3" flood-color="#f59e0b" flood-opacity=".7"/></filter>
+    <filter id="gs-cvr"><feDropShadow dx="0" dy="0" stdDeviation="4" flood-color="#10b981" flood-opacity=".8"/></filter>
+  `;
+  svg.appendChild(defs);
+
+  // Scale positions to fit this SVG's dimensions
+  const origPos = g.pos;
+  const xs = Object.values(origPos).map(p=>p[0]);
+  const ys = Object.values(origPos).map(p=>p[1]);
+  const minX = Math.min(...xs), maxX = Math.max(...xs);
+  const minY = Math.min(...ys), maxY = Math.max(...ys);
+  const pad = 28;
+  const scaleX = (maxX - minX) > 0 ? (W - pad*2) / (maxX - minX) : 1;
+  const scaleY = (maxY - minY) > 0 ? (H - pad*2) / (maxY - minY) : 1;
+  const scale  = Math.min(scaleX, scaleY);
+
+  const pos = {};
+  g.nodes.forEach(n => {
+    pos[n] = [
+      Math.round(pad + (origPos[n][0] - minX) * scale),
+      Math.round(pad + (origPos[n][1] - minY) * scale)
+    ];
+  });
+
+  // Edges
+  g.edges.forEach(([a,b]) => {
+    const line = document.createElementNS(ns,'line');
+    line.setAttribute('x1',pos[a][0]); line.setAttribute('y1',pos[a][1]);
+    line.setAttribute('x2',pos[b][0]); line.setAttribute('y2',pos[b][1]);
+    line.setAttribute('stroke','var(--border-hi)'); line.setAttribute('stroke-width','1.5');
+    line.setAttribute('stroke-opacity','.6');
+    svg.appendChild(line);
+  });
+
+  // Nodes
+  g.nodes.forEach(n => {
+    const [cx,cy] = pos[n];
+    const state = (nodeStates && nodeStates[n]) || 'default';
+    const fill  = NODE_COLOR[state] || NODE_COLOR.default;
+    const filt  = state==='selected'?'url(#gs-sel)':state==='dominated'?'url(#gs-dom)':state==='checking'?'url(#gs-chk)':state==='cover'?'url(#gs-cvr)':'none';
+
+    const r = Math.max(12, Math.min(16, W / (g.nodes.length * 2.5)));
+
+    const circle = document.createElementNS(ns,'circle');
+    circle.setAttribute('cx',cx); circle.setAttribute('cy',cy); circle.setAttribute('r',r);
+    circle.setAttribute('fill',fill);
+    circle.setAttribute('stroke',state==='default'?'var(--border-hi)':'rgba(255,255,255,.25)');
+    circle.setAttribute('stroke-width','1.5');
+    if(filt!=='none') circle.setAttribute('filter',filt);
+    svg.appendChild(circle);
+
+    const label = document.createElementNS(ns,'text');
+    label.setAttribute('x',cx); label.setAttribute('y',cy+4);
+    label.setAttribute('text-anchor','middle');
+    label.setAttribute('font-size','11');
+    label.setAttribute('font-family','IBM Plex Mono, monospace');
+    label.setAttribute('font-weight','600');
+    label.setAttribute('fill', state==='default'||state==='undom' ? 'var(--text-sec)' : '#fff');
+    label.textContent = n;
+    svg.appendChild(label);
+  });
+}
+const NODE_COLOR = {
+  default:   'var(--node-default)',
+  selected:  'var(--node-selected)',
+  dominated: 'var(--node-dominated)',
+  checking:  'var(--node-checking)',
+  undom:     'var(--node-undom)',
+  cover:     'var(--node-cover)',
+  gadget:    'var(--gold-lt)'
+};
+
+function renderGraph(nodeStates, highlightEdges) {
+  const svg = document.getElementById('graph-svg');
+  svg.innerHTML = '';
+  const ns = 'http://www.w3.org/2000/svg';
+
+  // defs for arrowhead and glow
+  const defs = document.createElementNS(ns,'defs');
+  defs.innerHTML = `
+    <filter id="glow-sel"><feDropShadow dx="0" dy="0" stdDeviation="4" flood-color="#8b5cf6" flood-opacity=".8"/></filter>
+    <filter id="glow-dom"><feDropShadow dx="0" dy="0" stdDeviation="3" flood-color="#0e7490" flood-opacity=".7"/></filter>
+    <filter id="glow-chk"><feDropShadow dx="0" dy="0" stdDeviation="3" flood-color="#f59e0b" flood-opacity=".7"/></filter>
+    <filter id="glow-cvr"><feDropShadow dx="0" dy="0" stdDeviation="4" flood-color="#10b981" flood-opacity=".8"/></filter>
+  `;
+  svg.appendChild(defs);
+
+  const pos = graph.pos;
+  const edges = graph.edges;
+  const nodes = graph.nodes;
+
+  // Draw edges
+  edges.forEach(([a,b]) => {
+    const isHl = highlightEdges && highlightEdges.some(([x,y]) => (x===a&&y===b)||(x===b&&y===a));
+    const line = document.createElementNS(ns,'line');
+    line.setAttribute('x1', pos[a][0]); line.setAttribute('y1', pos[a][1]);
+    line.setAttribute('x2', pos[b][0]); line.setAttribute('y2', pos[b][1]);
+    line.setAttribute('stroke', isHl ? 'var(--cyan-lt)' : 'var(--border-hi)');
+    line.setAttribute('stroke-width', isHl ? '2.5' : '1.5');
+    line.setAttribute('stroke-opacity', isHl ? '1' : '.6');
+    svg.appendChild(line);
+  });
+
+  // Draw nodes
+  nodes.forEach(n => {
+    const [cx, cy] = pos[n];
+    const state = (nodeStates && nodeStates[n]) || 'default';
+    const fill = NODE_COLOR[state] || NODE_COLOR.default;
+
+    const gfilter = state==='selected'?'url(#glow-sel)':state==='dominated'?'url(#glow-dom)':state==='checking'?'url(#glow-chk)':state==='cover'?'url(#glow-cvr)':'none';
+
+    const circle = document.createElementNS(ns,'circle');
+    circle.setAttribute('cx', cx); circle.setAttribute('cy', cy);
+    circle.setAttribute('r', '18');
+    circle.setAttribute('fill', fill);
+    circle.setAttribute('stroke', state==='default'?'var(--border-hi)':'rgba(255,255,255,.25)');
+    circle.setAttribute('stroke-width', '1.5');
+    if(gfilter!=='none') circle.setAttribute('filter', gfilter);
+    circle.style.transition = 'fill .22s ease';
+    svg.appendChild(circle);
+
+    const label = document.createElementNS(ns,'text');
+    label.setAttribute('x', cx); label.setAttribute('y', cy+5);
+    label.setAttribute('text-anchor','middle');
+    label.setAttribute('font-size','13');
+    label.setAttribute('font-family','IBM Plex Mono, monospace');
+    label.setAttribute('font-weight','600');
+    label.setAttribute('fill', state==='default'||state==='undom' ? 'var(--text-sec)' : '#fff');
+    label.textContent = n;
+    svg.appendChild(label);
+  });
+}
+
+/* ═══════════════════════════════════════════════════════════
+   GREEDY STEP GENERATOR
+═══════════════════════════════════════════════════════════ */
+function generateGreedySteps(g) {
+  const steps = [];
+  const adj = {};
+  g.nodes.forEach(n => adj[n] = []);
+  g.edges.forEach(([a,b]) => { adj[a].push(b); adj[b].push(a); });
+
+  let dominated = new Set();
+  let D = [];
+  let checks = 0, iters = 0;
+
+  const nodeStates = () => {
+    const s = {};
+    g.nodes.forEach(n => {
+      if(D.includes(n)) s[n] = 'selected';
+      else if(dominated.has(n)) s[n] = 'dominated';
+      else s[n] = 'undom';
+    });
+    return s;
+  };
+
+  steps.push({
+    type:'init', pline:0, checks, iters,
+    domSet:[...D], undom:[...g.nodes],
+    ns: Object.fromEntries(g.nodes.map(n=>[n,'default'])),
+    msg:`Starting Greedy. All <span class="hl">${g.nodes.length}</span> vertices are undominated. D = ∅.`,
+    action:'init', vertex:null, setSize:0, undomCount:g.nodes.length
+  });
+
+  while(dominated.size < g.nodes.length) {
+    iters++;
+    // compute gains
+    const gains = {};
+    g.nodes.filter(n=>!D.includes(n)).forEach(v => {
+      checks++;
+      const cover = [v, ...adj[v]].filter(x => !dominated.has(x));
+      gains[v] = cover.length;
+    });
+
+    // show checking
+    const gainsSorted = Object.entries(gains).sort((a,b)=>b[1]-a[1]);
+    gainsSorted.forEach(([v, gain]) => {
+      const ns2 = nodeStates();
+      ns2[parseInt(v)] = 'checking';
+      steps.push({
+        type:'check', pline:5, checks, iters,
+        domSet:[...D], undom:g.nodes.filter(n=>!dominated.has(n)),
+        ns: ns2,
+        msg:`Checking vertex <span class="hl">${v}</span>: would dominate <span class="emph">${gain}</span> new vertices (itself + undominated neighbors).`,
+        action:'check', vertex:parseInt(v), setSize:D.length, undomCount:g.nodes.length-dominated.size
+      });
+    });
+
+    const best = parseInt(gainsSorted[0][0]);
+    const bestGain = gainsSorted[0][1];
+
+    // select best
+    const ns3 = nodeStates();
+    ns3[best] = 'selected';
+    adj[best].forEach(nb => { if(!dominated.has(nb)) ns3[nb] = 'dominated'; });
+
+    D.push(best);
+    dominated.add(best);
+    adj[best].forEach(nb => dominated.add(nb));
+
+    steps.push({
+      type:'select', pline:7, checks, iters,
+      domSet:[...D], undom:g.nodes.filter(n=>!dominated.has(n)),
+      ns: nodeStates(),
+      msg:`<span class="good">Selected vertex ${best}</span> — dominates <span class="emph">${bestGain}</span> new vertices. D = {${D.join(', ')}}. Undominated: ${g.nodes.length-dominated.size} remaining.`,
+      action:'select', vertex:best, setSize:D.length, undomCount:g.nodes.length-dominated.size
+    });
+  }
+
+  steps.push({
+    type:'done', pline:11, checks, iters,
+    domSet:[...D], undom:[],
+    ns: nodeStates(),
+    msg:`<span class="good">Done!</span> Dominating set: <span class="emph">{${D.join(', ')}}</span>, size = <span class="emph">${D.length}</span>. Total: ${iters} iterations, ${checks} checks.`,
+    action:'done', vertex:null, setSize:D.length, undomCount:0
+  });
+
+  return steps;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   BRUTE FORCE STEP GENERATOR
+═══════════════════════════════════════════════════════════ */
+function generateBruteSteps(g) {
+  const steps = [];
+  const adj = {};
+  g.nodes.forEach(n => adj[n] = []);
+  g.edges.forEach(([a,b]) => { adj[a].push(b); adj[b].push(a); });
+  const n = g.nodes.length;
+  const k = parseInt(document.getElementById('k-input').value) || 2;
+  let checks = 0, iters = 0;
+  let bestSet = null;
+
+  function isDominating(subset) {
+    return g.nodes.every(v => subset.includes(v) || adj[v].some(nb => subset.includes(nb)));
+  }
+
+  function subsets(arr, size) {
+    if(size === 0) return [[]];
+    if(arr.length === 0) return [];
+    const [first, ...rest] = arr;
+    return [...subsets(rest, size-1).map(s=>[first,...s]), ...subsets(rest, size)];
+  }
+
+  steps.push({
+    type:'init', pline:0, checks, iters,
+    domSet:[], undom:[...g.nodes],
+    ns: Object.fromEntries(g.nodes.map(v=>[v,'default'])),
+    msg:`Brute Force: trying all subsets of size ≤ <span class="hl">${k}</span>. Total subsets to check: <span class="emph">${Math.pow(2,Math.min(n,16))}+</span>`,
+    action:'init', vertex:null, setSize:0, undomCount:n
+  });
+
+  for(let sz = 1; sz <= Math.min(k, n); sz++) {
+    const subs = subsets(g.nodes, sz);
+    for(const sub of subs) {
+      iters++;
+      checks += n;
+      const isDom = isDominating(sub);
+      const ns = {};
+      g.nodes.forEach(v => {
+        if(sub.includes(v)) ns[v] = 'checking';
+        else ns[v] = 'default';
+      });
+
+      steps.push({
+        type:'check', pline:2, checks, iters,
+        domSet: isDom ? sub : (bestSet||[]),
+        undom: isDom ? [] : g.nodes.filter(v => !sub.includes(v) && !adj[v].some(nb=>sub.includes(nb))),
+        ns,
+        msg:`Testing subset <span class="hl">{${sub.join(', ')}}</span> — ${isDom ? '<span class="good">Valid dominating set!</span>' : '<span class="bad">Not a dominating set.</span>'}`,
+        action: isDom ? 'found' : 'check',
+        vertex:null, setSize:sub.length, undomCount:isDom?0:n-sub.length
+      });
+
+      if(isDom && (!bestSet || sub.length < bestSet.length)) {
+        bestSet = sub;
+        const ns2 = {};
+        g.nodes.forEach(v => {
+          if(bestSet.includes(v)) ns2[v] = 'cover';
+          else if(adj[v].some(nb=>bestSet.includes(nb))) ns2[v] = 'dominated';
+          else ns2[v] = 'undom';
+        });
+        steps.push({
+          type:'best', pline:4, checks, iters,
+          domSet:[...bestSet], undom:[],
+          ns:ns2,
+          msg:`<span class="good">New best!</span> Dominating set <span class="emph">{${bestSet.join(', ')}}</span> of size <span class="emph">${bestSet.length}</span> found.`,
+          action:'best', vertex:null, setSize:bestSet.length, undomCount:0
+        });
+        // if size matches k we're optimal
+        if(bestSet.length <= k) break;
+      }
+    }
+    if(bestSet && bestSet.length <= k) break;
+  }
+
+  const finalNs = {};
+  g.nodes.forEach(v => {
+    if(bestSet && bestSet.includes(v)) finalNs[v] = 'cover';
+    else if(bestSet && adj[v].some(nb=>bestSet.includes(nb))) finalNs[v] = 'dominated';
+    else finalNs[v] = bestSet ? 'undom' : 'default';
+  });
+
+  steps.push({
+    type:'done', pline:7, checks, iters,
+    domSet: bestSet || [],
+    undom:[],
+    ns: finalNs,
+    msg:`<span class="good">Done!</span> Optimal dominating set: <span class="emph">{${(bestSet||[]).join(', ')}}</span>, size = <span class="emph">${(bestSet||[]).length}</span>. Total: ${iters} subsets checked.`,
+    action:'done', vertex:null, setSize:(bestSet||[]).length, undomCount:0
+  });
+
+  return steps;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   COMPARE STEP GENERATOR
+═══════════════════════════════════════════════════════════ */
+function generateCompareSteps(g) {
+  const gSteps = generateGreedySteps(g);
+  const bSteps = generateBruteSteps(g);
+  const maxLen = Math.max(gSteps.length, bSteps.length);
+  const steps  = [];
+
+  for (let i = 0; i < maxLen; i++) {
+    const gs = gSteps[Math.min(i, gSteps.length - 1)];
+    const bs = bSteps[Math.min(i, bSteps.length - 1)];
+    const done = i >= maxLen - 1;
+
+    steps.push({
+      type: 'compare',
+      pline: 0,
+      checks:  (gs.checks  || 0) + (bs.checks  || 0),
+      iters:   (gs.iters   || 0) + (bs.iters   || 0),
+      gNs:     gs.ns,
+      bNs:     bs.ns,
+      gOps:    gs.checks   || 0,
+      bOps:    bs.checks   || 0,
+      gSet:    gs.domSet   || [],
+      bSet:    bs.domSet   || [],
+      gSize:   gs.setSize  || 0,
+      bSize:   bs.setSize  || 0,
+      domSet:  gs.domSet   || [],
+      setSize: gs.setSize  || 0,
+      undomCount: gs.undomCount || 0,
+      action:  done ? 'done' : 'compare',
+      vertex:  null,
+      msg: done
+        ? buildCmpVerdict(gSteps[gSteps.length-1], bSteps[bSteps.length-1])
+        : `Step ${i+1} — Greedy: ${gs.checks||0} ops, Brute: ${bs.checks||0} ops`
+    });
+  }
+  return steps;
+}
+
+function buildCmpVerdict(gs, bs) {
+  const gSet  = gs.domSet || [];
+  const bSet  = bs.domSet || [];
+  const same  = gSet.length === bSet.length;
+  const gOps  = gs.checks || 0;
+  const bOps  = bs.checks || 0;
+  const ratio = bOps > 0 ? Math.round(bOps / Math.max(gOps,1)) : '—';
+  if (same) {
+    return `<span class="good">Both found the same optimal set size ${gSet.length}.</span> Greedy used <span class="emph">${gOps}</span> operations. Brute Force used <span class="emph">${bOps}</span> — that's <span class="emph">${ratio}×</span> more work for the same answer.`;
+  } else {
+    return `<span class="bad">Greedy found set size ${gSet.length}, Brute Force found optimal size ${bSet.length}.</span> Greedy was suboptimal here — this is the approximation trade-off. Brute used <span class="emph">${ratio}×</span> more operations to find the true optimum.`;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════
+   APPLY STEP
+═══════════════════════════════════════════════════════════ */
+function applyStep(step, addHist) {
+  if (currentAlgo === 'compare') {
+    // Render both graphs
+    renderGraphInSVG('cmp-svg-greedy', step.gNs || {}, graph, 320, 220);
+    renderGraphInSVG('cmp-svg-brute',  step.bNs || {}, graph, 320, 220);
+
+    // Update per-side counters
+    document.getElementById('cmp-ops-greedy').textContent  = step.gOps || 0;
+    document.getElementById('cmp-ops-brute').textContent   = step.bOps || 0;
+    document.getElementById('cmp-size-greedy').textContent = step.gSize || '—';
+    document.getElementById('cmp-size-brute').textContent  = step.bSize || '—';
+    document.getElementById('cmp-set-greedy').textContent  = step.gSet && step.gSet.length ? `{${step.gSet.join(', ')}}` : '—';
+    document.getElementById('cmp-set-brute').textContent   = step.bSet && step.bSet.length ? `{${step.bSet.join(', ')}}` : '—';
+
+    // Verdict box
+    if (step.msg) document.getElementById('cmp-verdict').innerHTML = step.msg;
+
+    // Left panel bars
+    const maxOps = Math.max(step.gOps || 1, step.bOps || 1, 1);
+    document.getElementById('cmp-greedy').style.width = ((step.gOps||0) / maxOps * 100) + '%';
+    document.getElementById('cmp-brute').style.width  = ((step.bOps||0) / maxOps * 100) + '%';
+    document.getElementById('cmp-v-greedy').textContent = step.gOps || 0;
+    document.getElementById('cmp-v-brute').textContent  = step.bOps || 0;
+
+    // Counters
+    document.getElementById('ctr-checks').textContent = step.checks || 0;
+    document.getElementById('ctr-iters').textContent  = step.iters  || 0;
+    document.getElementById('ctr-set').textContent    = step.gSet && step.gSet.length ? `{${step.gSet.join(', ')}}` : '—';
+  } else {
+    // Normal single graph render
+    renderGraph(step.ns, null);
+    document.getElementById('ctr-checks').textContent = step.checks || 0;
+    document.getElementById('ctr-iters').textContent  = step.iters  || 0;
+    document.getElementById('ctr-set').textContent    = step.domSet && step.domSet.length ? `{${step.domSet.join(', ')}}` : '—';
+    document.getElementById('step-box').innerHTML     = step.msg || '';
+    highlightPseudo(step.pline || 0);
+  }
+
+  document.getElementById('cur-s').textContent = stepIdx + 1;
+  if (addHist && currentAlgo !== 'compare') addHistRow(step, stepIdx);
+  if (currentAlgo !== 'compare') highlightHistRow(stepIdx);
+}
+
+/* ═══════════════════════════════════════════════════════════
+   PSEUDOCODE
+═══════════════════════════════════════════════════════════ */
+function renderPseudo(algo) {
+  const list = document.getElementById('pseudo-list');
+  const title = document.getElementById('pseudo-title');
+  const titles = {greedy:'Pseudocode — Greedy Algorithm',brute:'Pseudocode — Brute Force',compare:'Pseudocode — Comparison',np:'Pseudocode — NP Proof'};
+  title.textContent = titles[algo]||'Pseudocode';
+  list.innerHTML = '';
+  (PSEUDOS[algo]||[]).forEach((line,i) => {
+    const div = document.createElement('div');
+    div.className = 'pline';
+    div.id = `pl-${i}`;
+    const pad = (line.i||0)*14;
+    div.innerHTML = `<span class="ln">${i+1}</span><span class="code" style="padding-left:${pad}px">${line.c||'&nbsp;'}</span>${line.t?`<span class="tip">${line.t}</span>`:''}`;
+    list.appendChild(div);
+  });
+}
+
+function highlightPseudo(n) {
+  document.querySelectorAll('.pline').forEach(l=>l.classList.remove('active'));
+  const el = document.getElementById(`pl-${n}`);
+  if(el){
+    el.classList.add('active');
+    const panel = document.getElementById('pseudo-list');
+    const eTop = el.offsetTop, eBot = eTop+el.offsetHeight;
+    const pTop = panel.scrollTop, pBot = pTop+panel.clientHeight;
+    if(eTop < pTop+20) panel.scrollTop = eTop-20;
+    else if(eBot > pBot-20) panel.scrollTop = eBot-panel.clientHeight+20;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════
+   HISTORY TABLE
+═══════════════════════════════════════════════════════════ */
+function addHistRow(step, idx) {
+  const tbody = document.getElementById('hist-tbody');
+  const row = document.createElement('tr');
+  row.dataset.idx = idx;
+  row.onclick = () => jumpTo(parseInt(row.dataset.idx));
+  row.innerHTML = `<td class="hl">${idx}</td><td>${step.action||''}</td><td>${step.vertex!==null?step.vertex:'—'}</td><td class="good">${step.setSize||0}</td><td>${step.undomCount||0}</td>`;
+  tbody.insertBefore(row, tbody.firstChild);
+  if(tbody.children.length > 30) tbody.removeChild(tbody.lastChild);
+  histRows.unshift({row, idx});
+}
+
+function highlightHistRow(idx) {
+  document.querySelectorAll('#hist-tbody tr').forEach(r=>r.classList.remove('act-row'));
+  const m = histRows.find(h=>h.idx===idx);
+  if(m) m.row.classList.add('act-row');
+}
+
+/* ═══════════════════════════════════════════════════════════
+   CONTROLS
+═══════════════════════════════════════════════════════════ */
+function setStatus(s) {
+  appStatus = s;
+  const el = document.getElementById('status');
+  el.textContent = s.charAt(0).toUpperCase()+s.slice(1);
+  el.className = '';
+  el.id = 'status';
+  if(s!=='idle') el.classList.add(s);
+}
+
+function buildSteps() {
+  clearInterval(animTimer);
+  histRows.length = 0;
+  document.getElementById('hist-tbody').innerHTML = '';
+  if(currentAlgo==='greedy')       steps = generateGreedySteps(graph);
+  else if(currentAlgo==='brute')   steps = generateBruteSteps(graph);
+  else if(currentAlgo==='compare') steps = generateCompareSteps(graph);
+  else { steps = []; return; }
+  stepIdx = 0;
+  document.getElementById('tot-s').textContent = steps.length;
+  document.getElementById('cur-s').textContent = 0;
+  applyStep(steps[0], true);
+  document.getElementById('btn-step').disabled  = false;
+  document.getElementById('btn-play').disabled  = false;
+  document.getElementById('btn-pause').disabled = false;
+  setStatus('ready');
+}
+
+function stepOnce() {
+  if(!steps.length) return;
+  if(stepIdx < steps.length-1) {
+    stepIdx++;
+    applyStep(steps[stepIdx], true);
+    if(stepIdx===steps.length-1) setStatus('done');
+  }
+}
+
+function playAnim() {
+  if(!steps.length){ buildSteps(); return; }
+  if(stepIdx>=steps.length-1) stepIdx=0;
+  setStatus('playing');
+  clearInterval(animTimer);
+  animTimer = setInterval(() => {
+    if(stepIdx < steps.length-1){ stepIdx++; applyStep(steps[stepIdx],true); if(stepIdx===steps.length-1){clearInterval(animTimer);setStatus('done');} }
+    else { clearInterval(animTimer); setStatus('done'); }
+  }, Math.max(80, 600/speed));
+}
+
+function pauseAnim() { clearInterval(animTimer); if(appStatus==='playing') setStatus('paused'); }
+
+function resetAnim() {
+  clearInterval(animTimer);
+  steps=[]; stepIdx=0; histRows.length=0;
+  document.getElementById('hist-tbody').innerHTML='';
+  document.getElementById('cur-s').textContent='0';
+  document.getElementById('tot-s').textContent='0';
+  document.getElementById('ctr-checks').textContent='0';
+  document.getElementById('ctr-iters').textContent='0';
+  document.getElementById('ctr-set').textContent='—';
+  document.getElementById('step-box').innerHTML='🎓 Click <strong>Build Steps</strong> to prepare the animation, then use <strong>Step</strong> or <strong>Play</strong>.';
+  document.querySelectorAll('.pline').forEach(l=>l.classList.remove('active'));
+  renderGraph(Object.fromEntries(graph.nodes.map(n=>[n,'default'])), null);
+  document.getElementById('btn-step').disabled=true;
+  document.getElementById('btn-play').disabled=true;
+  document.getElementById('btn-pause').disabled=true;
+  setStatus('idle');
+}
+
+function jumpTo(idx) {
+  if(idx<0||idx>=steps.length) return;
+  clearInterval(animTimer); setStatus('paused');
+  stepIdx=idx; applyStep(steps[stepIdx],false); highlightHistRow(stepIdx);
+}
+
+function updateSpeed(v) {
+  speed = parseFloat(v);
+  document.getElementById('spd-disp').textContent = v+'×';
+  if(appStatus==='playing'){ clearInterval(animTimer); playAnim(); }
+}
+
+/* ═══════════════════════════════════════════════════════════
+   GRAPH INPUT & PRESETS
+═══════════════════════════════════════════════════════════ */
+function parseEdges(str) {
+  const edges = [];
+  const nodes = new Set();
+  str.split(',').forEach(e => {
+    const m = e.trim().match(/(\d+)-(\d+)/);
+    if(m){ const a=parseInt(m[1]),b=parseInt(m[2]); edges.push([a,b]); nodes.add(a); nodes.add(b); }
+  });
+  return { nodes:[...nodes].sort((a,b)=>a-b), edges };
+}
+
+function autoLayout(nodes, edges) {
+  const n = nodes.length;
+  const cx=340, cy=150, r=110;
+  const pos = {};
+  nodes.forEach((v,i) => {
+    const angle = (2*Math.PI*i/n) - Math.PI/2;
+    pos[v] = [Math.round(cx+r*Math.cos(angle)), Math.round(cy+r*Math.sin(angle))];
+  });
+  return pos;
+}
+
+function loadGraph(g) {
+  graph = { nodes:[...g.nodes], edges:[...g.edges], pos: g.pos || autoLayout(g.nodes, g.edges) };
+  document.getElementById('graph-input').value = g.edges.map(([a,b])=>`${a}-${b}`).join(',');
+  document.getElementById('k-input').value = g.k || 2;
+  resetAnim();
+}
+
+function loadPreset(i) { loadGraph(PRESETS[i]); }
+
+function applyCustom() {
+  const raw = document.getElementById('graph-input').value;
+  const parsed = parseEdges(raw);
+  if(parsed.nodes.length > 0) loadGraph({ nodes:parsed.nodes, edges:parsed.edges, pos:autoLayout(parsed.nodes, parsed.edges) });
+}
+
+/* ═══════════════════════════════════════════════════════════
+   ALGO SWITCHING
+═══════════════════════════════════════════════════════════ */
+function switchAlgo(algo) {
+  currentAlgo = algo;
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.algo===algo));
+
+  const isNP      = algo === 'np';
+  const isCmp     = algo === 'compare';
+
+  // Main graph card vs compare panel
+  document.getElementById('graph-card').style.display    = (isNP || isCmp) ? 'none' : 'block';
+  document.getElementById('compare-panel').style.display = isCmp ? 'block' : 'none';
+
+  // Step box — hide on NP, keep on compare (shows verdict)
+  document.getElementById('step-box').style.display      = isNP ? 'none' : (isCmp ? 'none' : 'block');
+
+  // Lower panel (pseudocode + history) — hide on NP and compare
+  document.getElementById('lower').style.display         = (isNP || isCmp) ? 'none' : 'grid';
+
+  // NP panel
+  document.getElementById('np-panel').style.display      = isNP ? 'block' : 'none';
+
+  // Edu sections — hide on NP tab only
+  document.getElementById('edu').style.display           = isNP ? 'none' : 'flex';
+
+  // Left panel — dim on NP
+  document.getElementById('left').style.opacity          = isNP ? '0.2' : '1';
+  document.getElementById('left').style.pointerEvents    = isNP ? 'none' : 'auto';
+  document.getElementById('layout').style.gridTemplateColumns = isNP ? '48px 1fr' : '380px 1fr';
+  document.getElementById('left').style.padding          = isNP ? '8px' : '18px';
+  document.getElementById('left').style.overflow         = isNP ? 'hidden' : 'auto';
+
+  // Compare bars in left panel
+  document.getElementById('cmp-section').classList.toggle('vis', isCmp);
+
+  const titles = {greedy:'Graph Visualization — Greedy Algorithm',brute:'Graph Visualization — Brute Force',compare:'',np:''};
+  document.getElementById('viz-title').textContent = titles[algo]||'';
+
+  renderPseudo(algo);
+  resetAnim();
+  if(isNP) renderReductionDiagram();
+}
+
+/* ═══════════════════════════════════════════════════════════
+   REDUCTION DIAGRAM
+═══════════════════════════════════════════════════════════ */
+function renderReductionDiagram() {
+  const svg = document.getElementById('red-svg');
+  if(!svg) return;
+  const ns = 'http://www.w3.org/2000/svg';
+  svg.innerHTML = '';
+
+  // Left side: original graph G with a triangle (u,v,w) + vertex cover = {u,v}
+  // Right side: G' with gadget vertices w_uv, w_vw, w_uw
+
+  const origNodes = [{id:'u',x:100,y:80},{id:'v',x:200,y:80},{id:'w',x:150,y:180}];
+  const origEdges = [['u','v'],['v','w'],['u','w']];
+  const newNodes  = [{id:'w_uv',x:150,y:20},{id:'w_vw',x:270,y:130},{id:'w_uw',x:60,y:130}];
+
+  // arrow
+  const arr = document.createElementNS(ns,'defs');
+  arr.innerHTML = `<marker id="arr" markerWidth="8" markerHeight="6" refX="6" refY="3" orient="auto"><polygon points="0 0,8 3,0 6" fill="var(--border-hi)"/></marker>`;
+  svg.appendChild(arr);
+
+  // section labels
+  [[120,255,'G = (V, E) — Vertex Cover'],[460,255,"G' — Dominating Set"]].forEach(([x,y,t])=>{
+    const txt = document.createElementNS(ns,'text');
+    txt.setAttribute('x',x);txt.setAttribute('y',y);
+    txt.setAttribute('text-anchor','middle');txt.setAttribute('font-size','11');
+    txt.setAttribute('font-family','IBM Plex Mono, monospace');txt.setAttribute('fill','var(--text-dim)');
+    txt.textContent=t; svg.appendChild(txt);
+  });
+
+  // draw arrow between diagrams
+  const arrowLine = document.createElementNS(ns,'line');
+  arrowLine.setAttribute('x1',255);arrowLine.setAttribute('y1',120);
+  arrowLine.setAttribute('x2',335);arrowLine.setAttribute('y2',120);
+  arrowLine.setAttribute('stroke','var(--border-hi)');arrowLine.setAttribute('stroke-width','1.5');
+  arrowLine.setAttribute('marker-end','url(#arr)');
+  svg.appendChild(arrowLine);
+
+  const arrTxt = document.createElementNS(ns,'text');
+  arrTxt.setAttribute('x',295);arrTxt.setAttribute('y',112);
+  arrTxt.setAttribute('text-anchor','middle');arrTxt.setAttribute('font-size','9');
+  arrTxt.setAttribute('font-family','IBM Plex Mono, monospace');arrTxt.setAttribute('fill','var(--text-dim)');
+  arrTxt.textContent='reduce';svg.appendChild(arrTxt);
+
+  // LEFT SIDE — original graph
+  const posMap = {}; origNodes.forEach(n=>{posMap[n.id]=[n.x,n.y];});
+  origEdges.forEach(([a,b])=>{
+    const l=document.createElementNS(ns,'line');
+    l.setAttribute('x1',posMap[a][0]);l.setAttribute('y1',posMap[a][1]);
+    l.setAttribute('x2',posMap[b][0]);l.setAttribute('y2',posMap[b][1]);
+    l.setAttribute('stroke','var(--border-hi)');l.setAttribute('stroke-width','1.5');
+    svg.appendChild(l);
+  });
+  origNodes.forEach(n=>{
+    const inCover = n.id==='u'||n.id==='v';
+    const c=document.createElementNS(ns,'circle');
+    c.setAttribute('cx',n.x);c.setAttribute('cy',n.y);c.setAttribute('r','16');
+    c.setAttribute('fill',inCover?'var(--purple)':'var(--node-default)');
+    c.setAttribute('stroke',inCover?'var(--purple-lt)':'var(--border-hi)');c.setAttribute('stroke-width','1.5');
+    svg.appendChild(c);
+    const t=document.createElementNS(ns,'text');
+    t.setAttribute('x',n.x);t.setAttribute('y',n.y+5);t.setAttribute('text-anchor','middle');
+    t.setAttribute('font-size','12');t.setAttribute('font-family','IBM Plex Mono, monospace');
+    t.setAttribute('font-weight','600');t.setAttribute('fill','#fff');t.textContent=n.id;svg.appendChild(t);
+  });
+  // VC label
+  const vcLabel=document.createElementNS(ns,'text');
+  vcLabel.setAttribute('x',150);vcLabel.setAttribute('y',215);vcLabel.setAttribute('text-anchor','middle');
+  vcLabel.setAttribute('font-size','10');vcLabel.setAttribute('font-family','IBM Plex Mono, monospace');
+  vcLabel.setAttribute('fill','var(--purple-lt)');vcLabel.textContent='VC = {u, v}, k=2';svg.appendChild(vcLabel);
+
+  // RIGHT SIDE — G' with gadget vertices (offset +340)
+  const ox=340;
+  const rOrigNodes=[{id:'u',x:100+ox,y:80},{id:'v',x:200+ox,y:80},{id:'w',x:150+ox,y:180}];
+  const rNewNodes=[{id:'w_uv',x:150+ox,y:20},{id:'w_vw',x:270+ox,y:130},{id:'w_uw',x:60+ox,y:130}];
+  const rPosMap={};
+  rOrigNodes.forEach(n=>{rPosMap[n.id]=[n.x,n.y];});
+  rNewNodes.forEach(n=>{rPosMap[n.id]=[n.x,n.y];});
+
+  // original edges in G'
+  origEdges.forEach(([a,b])=>{
+    const l=document.createElementNS(ns,'line');
+    l.setAttribute('x1',rPosMap[a][0]);l.setAttribute('y1',rPosMap[a][1]);
+    l.setAttribute('x2',rPosMap[b][0]);l.setAttribute('y2',rPosMap[b][1]);
+    l.setAttribute('stroke','var(--border-hi)');l.setAttribute('stroke-width','1.5');svg.appendChild(l);
+  });
+  // gadget edges
+  [['u','w_uv'],['v','w_uv'],['v','w_vw'],['w','w_vw'],['u','w_uw'],['w','w_uw']].forEach(([a,b])=>{
+    const l=document.createElementNS(ns,'line');
+    l.setAttribute('x1',rPosMap[a][0]);l.setAttribute('y1',rPosMap[a][1]);
+    l.setAttribute('x2',rPosMap[b][0]);l.setAttribute('y2',rPosMap[b][1]);
+    l.setAttribute('stroke','rgba(245,158,11,.5)');l.setAttribute('stroke-width','1.5');l.setAttribute('stroke-dasharray','4,3');svg.appendChild(l);
+  });
+  // original nodes G'
+  rOrigNodes.forEach(n=>{
+    const inDS=n.id==='u'||n.id==='v';
+    const c=document.createElementNS(ns,'circle');
+    c.setAttribute('cx',n.x);c.setAttribute('cy',n.y);c.setAttribute('r','16');
+    c.setAttribute('fill',inDS?'var(--purple)':'var(--node-default)');
+    c.setAttribute('stroke',inDS?'var(--purple-lt)':'var(--border-hi)');c.setAttribute('stroke-width','1.5');svg.appendChild(c);
+    const t=document.createElementNS(ns,'text');
+    t.setAttribute('x',n.x);t.setAttribute('y',n.y+5);t.setAttribute('text-anchor','middle');
+    t.setAttribute('font-size','12');t.setAttribute('font-family','IBM Plex Mono, monospace');
+    t.setAttribute('font-weight','600');t.setAttribute('fill','#fff');t.textContent=n.id;svg.appendChild(t);
+  });
+  // gadget nodes
+  rNewNodes.forEach(n=>{
+    const c=document.createElementNS(ns,'circle');
+    c.setAttribute('cx',n.x);c.setAttribute('cy',n.y);c.setAttribute('r','14');
+    c.setAttribute('fill','rgba(245,158,11,.2)');c.setAttribute('stroke','var(--gold-lt)');c.setAttribute('stroke-width','1.5');svg.appendChild(c);
+    const t=document.createElementNS(ns,'text');
+    t.setAttribute('x',n.x);t.setAttribute('y',n.y+4);t.setAttribute('text-anchor','middle');
+    t.setAttribute('font-size','8');t.setAttribute('font-family','IBM Plex Mono, monospace');
+    t.setAttribute('fill','var(--gold-lt)');t.textContent=n.id;svg.appendChild(t);
+  });
+  // DS label
+  const dsLabel=document.createElementNS(ns,'text');
+  dsLabel.setAttribute('x',150+ox);dsLabel.setAttribute('y',215);dsLabel.setAttribute('text-anchor','middle');
+  dsLabel.setAttribute('font-size','10');dsLabel.setAttribute('font-family','IBM Plex Mono, monospace');
+  dsLabel.setAttribute('fill','var(--purple-lt)');dsLabel.textContent="DS = {u, v}, k=2";svg.appendChild(dsLabel);
+}
+
+/* ═══════════════════════════════════════════════════════════
+   GROWTH CHART
+═══════════════════════════════════════════════════════════ */
+function updateGrowth(maxN) {
+  maxN = parseInt(maxN);
+  document.getElementById('n-disp').textContent = maxN;
+  const canvas = document.getElementById('growth-canvas');
+  const rect = canvas.getBoundingClientRect();
+  canvas.width  = rect.width  * window.devicePixelRatio;
+  canvas.height = rect.height * window.devicePixelRatio;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+  const W=rect.width, H=rect.height, padX=46, padY=16, cW=W-padX-8, cH=H-padY-28;
+
+  const ns=[]; for(let n=1;n<=maxN;n+=Math.max(1,Math.floor(maxN/50))) ns.push(n);
+  if(ns[ns.length-1]!==maxN) ns.push(maxN);
+  const gVals=ns.map(n=>n*n);
+  const bVals=ns.map(n=>Math.min(Math.pow(2,n),1e12));
+  const maxVal=Math.max(...bVals.filter(v=>isFinite(v)&&v<1e12));
+
+  ctx.clearRect(0,0,W,H);
+  ctx.fillStyle='#07111a'; ctx.fillRect(0,0,W,H);
+
+  // grid
+  ctx.strokeStyle='#1e3344'; ctx.lineWidth=1;
+  for(let i=0;i<=5;i++){
+    const y=padY+cH-(i/5)*cH;
+    ctx.beginPath();ctx.moveTo(padX,y);ctx.lineTo(padX+cW,y);ctx.stroke();
+    ctx.fillStyle='#4a7088';ctx.font='9px IBM Plex Mono';ctx.textAlign='right';
+    const v=(i/5)*maxVal;ctx.fillText(v>1e6?`${(v/1e6).toFixed(0)}M`:v>1e3?`${(v/1e3).toFixed(0)}K`:Math.round(v)+'',padX-3,y+3);
+  }
+  [0,Math.floor(maxN/4),Math.floor(maxN/2),Math.floor(3*maxN/4),maxN].forEach(n=>{
+    const x=padX+(n/maxN)*cW;
+    ctx.fillStyle='#4a7088';ctx.font='9px IBM Plex Mono';ctx.textAlign='center';ctx.fillText(n,x,H-8);
+  });
+
+  function drawLine(vals,color){
+    ctx.strokeStyle=color;ctx.lineWidth=2;ctx.beginPath();
+    vals.forEach((v,i)=>{
+      const vClamped=Math.min(v,maxVal);
+      const x=padX+(ns[i]/maxN)*cW;
+      const y=padY+cH-(vClamped/maxVal)*cH;
+      i===0?ctx.moveTo(x,y):ctx.lineTo(x,y);
+    });ctx.stroke();
+  }
+  drawLine(bVals,'#ef4444');
+  drawLine(gVals,'#10b981');
+
+  ctx.fillStyle='#94b8cc';ctx.font='10px IBM Plex Mono';ctx.textAlign='center';
+  ctx.fillText('Graph Size n',padX+cW/2,H-1);
+  ctx.save();ctx.translate(13,padY+cH/2);ctx.rotate(-Math.PI/2);ctx.fillText('Operations',0,0);ctx.restore();
+}
+
+/* ═══════════════════════════════════════════════════════════
+   COLLAPSIBLE
+═══════════════════════════════════════════════════════════ */
+function toggleColl(header) { header.parentElement.classList.toggle('open'); }
+
+/* ═══════════════════════════════════════════════════════════
+   INIT
+═══════════════════════════════════════════════════════════ */
+document.addEventListener('DOMContentLoaded', () => {
+  loadGraph(PRESETS[0]);
+  renderPseudo('greedy');
+  updateGrowth(20);
+  document.getElementById('graph-input').addEventListener('keydown', e => { if(e.key==='Enter') applyCustom(); });
+  window.addEventListener('resize', () => updateGrowth(document.getElementById('n-slider').value));
+});
+</script>
+</body>
+</html>
